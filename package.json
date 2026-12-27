@@ -1,0 +1,18 @@
+{
+  "name": "bun-reverse-proxy",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "fmt": "bun fmt --no-script",
+    "lint": "bun lint --no-script --max-warnings=0",
+    "check": "bun check --no-script",
+    "test": "bun test --coverage",
+    "verify": "bun fmt --check && bun lint && bun check && bun run test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0"
+  }
+}

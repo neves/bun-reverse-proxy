@@ -1,0 +1,8 @@
+[fmt]
+printWidth = 100
+
+[lint]
+typeAware = true
+
+[test]
+coverageThreshold = { lines = 1, functions = 1 }

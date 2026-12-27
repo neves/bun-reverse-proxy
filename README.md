@@ -1,24 +1,44 @@
 # Bun reverse proxy
 
-Single-file reverse proxy implemented with Bun. The destination URL is supplied as the request path; targets without a scheme default to HTTPS.
+The proxy reads the destination URL from the request path and defaults to HTTPS when the scheme is missing. For example, `/example.com/api?x=1` forwards to `https://example.com/api?x=1`. Redirects are returned to the client.
 
 ## Run
+
+Use Bun 1.5 or later. The server has no runtime dependencies.
 
 ```sh
 bun run proxy.ts
 ```
 
-Configuration:
+The server listens on all interfaces. Restrict network access to trusted clients. Admin credentials protect only the logs. DNS validation and the upstream connection use separate lookups, so DNS rebinding remains a risk. See [TODO.md](TODO.md) for outstanding security work.
 
-- `PORT` — listen port (default: `1064`)
-- `PROXY_TIMEOUT_MS` — upstream timeout (default: `15000`)
-- `MAX_PARALLEL_CONNECTIONS` — maximum concurrent proxy requests (default: `4`)
-- `ADMIN_USER` and `ADMIN_PASSWORD` — enable `GET /admin/logs.jsonl`, protected with HTTP Basic authentication
+| Variable                       | Default | Purpose                                                             |
+| ------------------------------ | ------- | ------------------------------------------------------------------- |
+| `PORT`                         | `1064`  | Listen port                                                         |
+| `PROXY_TIMEOUT_MS`             | `15000` | Upstream fetch timeout in milliseconds                              |
+| `MAX_PARALLEL_CONNECTIONS`     | `4`     | Concurrent proxy requests, including streaming responses            |
+| `ADMIN_USER`, `ADMIN_PASSWORD` | Unset   | Set both to enable Basic authentication for `GET /admin/logs.jsonl` |
 
-The service unit is in `proxy.service`. Configure admin credentials through a protected environment file; do not commit credentials.
+`GET /up` returns `OK` without forwarding or logging. The admin endpoint returns the latest 1,000 log entries in JSON Lines format.
 
-## Tests
+The user service in [proxy.service](proxy.service) assumes a checkout at `~/Work/bun-reverse-proxy` and a mise installation of Bun. Deploy `proxy.ts` together with `src/`. Keep admin credentials in a protected `~/.config/proxy/admin.env` file.
+
+## Development
 
 ```sh
-bun test proxy.test.ts
+bun install --frozen-lockfile
+bun run verify
 ```
+
+The verification script checks formatting, runs type-aware linting and TypeScript checks, and runs the full suite with coverage. Bun enforces 100% line and function coverage in coverage runs.
+
+| Command               | Purpose                                             |
+| --------------------- | --------------------------------------------------- |
+| `bun fmt`             | Format files in place                               |
+| `bun fmt --check`     | Check formatting without writing                    |
+| `bun lint`            | Lint source and tests, failing on warnings          |
+| `bun check`           | Type-check source and tests                         |
+| `bun test`            | Run tests, optionally passing a file or test filter |
+| `bun test --coverage` | Run the full suite with coverage thresholds         |
+
+[proxy.ts](proxy.ts) starts the server and re-exports the public API. Each top-level function lives in its own module under `src/`. [proxy.test.ts](proxy.test.ts) covers routing and HTTP integration. The suites under `test/` cover individual components. Tests use local servers and controlled DNS answers.
