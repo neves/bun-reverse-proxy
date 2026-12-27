@@ -328,6 +328,9 @@ export async function handleProxyRequest(request: Request, remoteIp: string | nu
   };
 
   const incomingPath = new URL(request.url).pathname;
+  if (incomingPath === "/up") {
+    return new Response("OK", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
   if (incomingPath === "/admin/logs.jsonl") {
     const response = await handleAdminLogsRequest(request, requestLogStore);
     log(response.status, response.headers, "admin");

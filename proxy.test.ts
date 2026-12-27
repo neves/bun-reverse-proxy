@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import {
   forwardedRequestInit,
   proxyResponse,
@@ -45,6 +45,23 @@ describe("root response", () => {
       expect(response.status).toBe(404);
       expect(await response.text()).toBe("Not Found");
       expect(response.headers.get("content-type")).toContain("text/plain");
+    } finally {
+      console.log = originalLog;
+    }
+  });
+});
+
+describe("health check", () => {
+  test("returns HTTP 200 and does not log or forward the request", async () => {
+    const originalLog = console.log;
+    const log = mock(() => {});
+    console.log = log;
+    try {
+      const response = await handleProxyRequest(new Request("http://proxy.test/up"), "192.0.2.8");
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("OK");
+      expect(response.headers.get("content-type")).toContain("text/plain");
+      expect(log).not.toHaveBeenCalled();
     } finally {
       console.log = originalLog;
     }
