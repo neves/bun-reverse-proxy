@@ -39,40 +39,10 @@ mise exec github:neves/bun-reverse-proxy@0.0.1 -- bun-reverse-proxy
 
 ### curl
 
-On Linux or macOS, paste this block into a POSIX shell. It detects the platform, verifies the SHA-256 checksum, and installs the executable in `~/.local/bin` without `sudo`.
+On Linux or macOS, run this command to install or update to the latest release. The [installer](install.sh) detects your platform, verifies the SHA-256 checksum, and installs the executable in `~/.local/bin` without `sudo`.
 
 ```sh
-(
-  set -eu
-  version=v0.0.1
-  case "$(uname -s)" in
-    Linux) os=linux ;;
-    Darwin) os=darwin ;;
-    *) echo "Unsupported operating system" >&2; exit 1 ;;
-  esac
-  case "$(uname -m)" in
-    x86_64|amd64) arch=x64 ;;
-    arm64|aarch64) arch=arm64 ;;
-    *) echo "Unsupported architecture" >&2; exit 1 ;;
-  esac
-
-  base="https://github.com/neves/bun-reverse-proxy/releases/download/$version"
-  archive="bun-reverse-proxy-$os-$arch.tar.gz"
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  cd "$tmp"
-  curl -fsSLO "$base/$archive"
-  curl -fsSLO "$base/SHA256SUMS"
-  awk -v file="$archive" '$2 == file' SHA256SUMS > checksum
-  if command -v sha256sum >/dev/null; then
-    sha256sum -c checksum
-  else
-    shasum -a 256 -c checksum
-  fi
-  tar -xzf "$archive" bun-reverse-proxy
-  mkdir -p "$HOME/.local/bin"
-  install -m 755 bun-reverse-proxy "$HOME/.local/bin/bun-reverse-proxy"
-)
+curl -fsSL https://raw.githubusercontent.com/neves/bun-reverse-proxy/main/install.sh | sh
 ```
 
 If your shell cannot find the command, add this line to your shell profile and reload it:
