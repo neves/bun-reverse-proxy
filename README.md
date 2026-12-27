@@ -1,35 +1,105 @@
 # Bun reverse proxy
 
-The proxy reads the destination URL from the request path and defaults to HTTPS when the scheme is missing. For example, `/example.com/api?x=1` forwards to `https://example.com/api?x=1`. Redirects are returned to the client.
+Forward HTTP requests to a destination supplied in the request path. The proxy streams response bodies, defaults to HTTPS, and returns redirects to the client.
 
-## Install with mise
+```text
+http://127.0.0.1:1064/example.com/api?x=1  →  https://example.com/api?x=1
+```
 
-Install [mise](https://mise.jdx.dev/getting-started.html) and activate it in your shell. Then install the standalone binary from GitHub Releases. No separate Bun installation is required.
+> [!WARNING]
+> The proxy listens on all interfaces and accepts requests without authentication. Restrict access to trusted clients before starting it. Admin credentials protect only the logs.
+
+## Installation
+
+Choose [Homebrew](#homebrew), [mise](#mise), [curl](#curl), or a [manual download](#manual-download). The standalone binaries include the runtime. You only need Bun to [build from source](#build-from-source).
+
+### Homebrew
+
+On macOS or Linux, install from the [neves Homebrew tap](https://github.com/neves/homebrew-tap) with the following command.
+
+```sh
+brew install neves/tap/bun-reverse-proxy
+```
+
+To update later, run `brew update && brew upgrade neves/tap/bun-reverse-proxy`.
+
+### mise
+
+With [mise](https://mise.jdx.dev/getting-started.html) activated in your shell, install a specific version globally:
 
 ```sh
 mise use --global github:neves/bun-reverse-proxy@0.0.1
-bun-reverse-proxy
 ```
 
-To run once without updating your global configuration, use:
+To run once without changing your global configuration:
 
 ```sh
 mise exec github:neves/bun-reverse-proxy@0.0.1 -- bun-reverse-proxy
 ```
 
-You can also download a [release archive](https://github.com/neves/bun-reverse-proxy/releases/latest), verify its SHA-256 digest against `SHA256SUMS`, and extract the executable into a directory on your `PATH`.
+### curl
 
-| Platform | x64                 | ARM64                 |
-| -------- | ------------------- | --------------------- |
-| Linux    | `linux-x64.tar.gz`  | `linux-arm64.tar.gz`  |
-| macOS    | `darwin-x64.tar.gz` | `darwin-arm64.tar.gz` |
-| Windows  | `windows-x64.zip`   | `windows-arm64.zip`   |
+On Linux or macOS, paste this block into a POSIX shell. It detects the platform, verifies the SHA-256 checksum, and installs the executable in `~/.local/bin` without `sudo`.
 
-Each filename starts with `bun-reverse-proxy-`. On Windows the executable is `bun-reverse-proxy.exe`.
+```sh
+(
+  set -eu
+  version=v0.0.1
+  case "$(uname -s)" in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    *) echo "Unsupported operating system" >&2; exit 1 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    arm64|aarch64) arch=arm64 ;;
+    *) echo "Unsupported architecture" >&2; exit 1 ;;
+  esac
 
-## Try it
+  base="https://github.com/neves/bun-reverse-proxy/releases/download/$version"
+  archive="bun-reverse-proxy-$os-$arch.tar.gz"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSLO "$base/$archive"
+  curl -fsSLO "$base/SHA256SUMS"
+  awk -v file="$archive" '$2 == file' SHA256SUMS > checksum
+  if command -v sha256sum >/dev/null; then
+    sha256sum -c checksum
+  else
+    shasum -a 256 -c checksum
+  fi
+  tar -xzf "$archive" bun-reverse-proxy
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 bun-reverse-proxy "$HOME/.local/bin/bun-reverse-proxy"
+)
+```
 
-In another terminal, check the server and send a request through it.
+If your shell cannot find the command, add this line to your shell profile and reload it:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### Manual download
+
+Download the archive for your system, compare its digest with [SHA256SUMS](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/SHA256SUMS), and extract the executable into a directory on your `PATH`. On Windows, the executable is `bun-reverse-proxy.exe`.
+
+| Platform | x64                                                                                                                   | ARM64                                                                                                                     |
+| -------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Linux    | [x64.tar.gz](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-linux-x64.tar.gz)  | [arm64.tar.gz](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-linux-arm64.tar.gz)  |
+| macOS    | [x64.tar.gz](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-darwin-x64.tar.gz) | [arm64.tar.gz](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-darwin-arm64.tar.gz) |
+| Windows  | [x64.zip](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-windows-x64.zip)      | [arm64.zip](https://github.com/neves/bun-reverse-proxy/releases/download/v0.0.1/bun-reverse-proxy-windows-arm64.zip)      |
+
+## Quick start
+
+Start the server in the foreground:
+
+```sh
+bun-reverse-proxy
+```
+
+In another terminal, check that the server returns `OK`, then send a request through it:
 
 ```sh
 curl http://127.0.0.1:1064/up
@@ -38,7 +108,7 @@ curl 'http://127.0.0.1:1064/https://example.com/?page=1'
 
 ## Configuration and security
 
-The server listens on all interfaces. Restrict network access to trusted clients. Admin credentials protect only the logs. DNS validation and the upstream connection use separate lookups, so DNS rebinding remains a risk. See [TODO.md](TODO.md) for outstanding security work.
+The proxy forwards client headers such as `Authorization` and `Cookie` to the destination. Send credentials only to hosts you trust. DNS validation and the upstream connection use separate lookups, so DNS rebinding remains a risk. See [TODO.md](TODO.md) for outstanding security work.
 
 | Variable                       | Default | Purpose                                                             |
 | ------------------------------ | ------- | ------------------------------------------------------------------- |
