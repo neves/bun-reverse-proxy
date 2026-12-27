@@ -1,11 +1,12 @@
 {
   "name": "bun-reverse-proxy",
-  "private": true,
+  "version": "0.0.1",
   "type": "module",
   "engines": {
     "bun": ">=1.5.0"
   },
   "scripts": {
+    "build": "bun build --compile --aot --trim proxy.ts --outfile=dist/bun-reverse-proxy",
     "fmt": "bun fmt --no-script",
     "lint": "bun lint --no-script --max-warnings=0",
     "check": "bun check --no-script",

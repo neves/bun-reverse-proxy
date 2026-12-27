@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: Check version and run tests
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(bun -p 'require("./package.json").version')"
+          bun install --frozen-lockfile
+          bun run verify
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: windows-2025
+            target: windows-x64
+          - runner: windows-11-arm
+            target: windows-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: Build native executable
+        shell: bash
+        run: |
+          test "$(bun --version)" = "1.5.0"
+          test "$(bun -p 'process.arch')" = "${TARGET##*-}"
+          bun install --frozen-lockfile
+          bun run build
+      - name: Smoke test and package
+        shell: bash
+        working-directory: dist
+        run: |
+          name="bun-reverse-proxy-$TARGET"
+          exe=bun-reverse-proxy
+          if [[ "$RUNNER_OS" == Windows ]]; then exe+=.exe; fi
+          PORT=18674 "./$exe" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for _ in {1..30}; do
+            if curl -fsS http://127.0.0.1:18674/up > health; then break; fi
+            sleep 1
+          done
+          test "$(cat health)" = "OK"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18674/127.0.0.1)" = 400
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z a "$name.zip" "$exe"
+          else
+            tar -czf "$name.tar.gz" "$exe"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish archives and SHA-256 checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -- *.tar.gz *.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
+            ./*.tar.gz ./*.zip SHA256SUMS
